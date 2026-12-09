@@ -11,7 +11,7 @@
     "lint": "expo lint",
     "build:web": "expo export -p web && node scripts/build-service-worker.js",
     "preview:web": "node scripts/serve-dist.js",
-    "build:apk": "eas build -p android --profile preview",
+    "build:apk": "npx eas-cli@latest build -p android --profile preview",
     "build:apk:local": "expo prebuild -p android && cd android && ./gradlew assembleRelease"
   },
   "dependencies": {

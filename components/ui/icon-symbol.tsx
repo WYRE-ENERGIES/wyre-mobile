@@ -42,6 +42,7 @@ const MAPPING = {
   'eye.slash': 'visibility-off',
   'xmark': 'close',
   'bell': 'notifications-none',
+  'speaker.wave.2.fill': 'volume-up',
   'person': 'person-outline',
   'power': 'power-off',
   'cloud': 'cloud-queue',

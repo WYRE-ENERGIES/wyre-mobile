@@ -3,22 +3,15 @@
  */
 import { Platform } from 'react-native';
 
-import { persistRemoteMessage } from './lib/push-notifications';
+import { handleBackgroundRemoteMessage } from './lib/push-notifications';
 
 if (Platform.OS !== 'web') {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getMessaging, setBackgroundMessageHandler } = require('@react-native-firebase/messaging');
-    setBackgroundMessageHandler(getMessaging(), async (remoteMessage: {
-      notification?: { title?: string; body?: string };
-      data?: Record<string, unknown>;
-    }) => {
-      // The backend already persisted the Notification. Refresh happens on next foreground.
-      await persistRemoteMessage({
-        title: remoteMessage.notification?.title ?? 'Wyre alert',
-        body: remoteMessage.notification?.body ?? '',
-        data: remoteMessage.data,
-      });
+    setBackgroundMessageHandler(getMessaging(), async (remoteMessage) => {
+      // Saves to the inbox; shows data-only messages (urgent alarms) on the right channel.
+      await handleBackgroundRemoteMessage(remoteMessage);
       if (__DEV__) {
         console.log('[FCM] Background message received', remoteMessage.data);
       }

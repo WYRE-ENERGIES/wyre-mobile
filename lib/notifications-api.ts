@@ -9,6 +9,8 @@ export type ApiNotification = {
   action: string | null;
   destination: string | null;
   payload: Record<string, unknown> | null;
+  /** Set by the backend: "critical" or "info". Missing on older servers. */
+  severity?: string | null;
   branch_id: number | null;
   branch_name: string | null;
   is_read: boolean;

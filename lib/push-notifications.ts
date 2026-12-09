@@ -13,13 +13,16 @@ import {
   registerDeviceToken,
   unregisterDeviceToken,
 } from '@/lib/push-api';
+import {
+  displayPriorityNotification,
+  ensureNotificationChannels,
+  resolvePushPriority,
+} from '@/lib/notification-channels';
 import { saveNotificationToInbox } from '@/lib/notification-inbox';
 
 type MessagingApi = typeof import('@react-native-firebase/messaging');
 type MessagingInstance = import('@react-native-firebase/messaging').Messaging;
 type Unsubscribe = () => void;
-
-const ANDROID_CHANNEL_ID = 'wyre-alerts';
 
 let messagingApi: MessagingApi | null | undefined;
 let messagingInstance: MessagingInstance | null = null;
@@ -64,20 +67,10 @@ export function isPushNativeAvailable(): boolean {
   return getMessagingInstance() != null;
 }
 
-async function ensureAndroidChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-    name: 'Wyre Alerts',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 250, 250, 250],
-    lightColor: '#5C12A7',
-  });
-}
-
 export async function requestPushPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
-  await ensureAndroidChannel();
+  await ensureNotificationChannels();
 
   const api = getMessagingApi();
   const instance = getMessagingInstance();
@@ -107,7 +100,7 @@ export async function getFcmToken(): Promise<string | null> {
   if (!api || !instance) return null;
 
   try {
-    await ensureAndroidChannel();
+    await ensureNotificationChannels();
 
     if (Platform.OS === 'ios' && !api.isDeviceRegisteredForRemoteMessages(instance)) {
       await api.registerDeviceForRemoteMessages(instance);
@@ -221,6 +214,51 @@ export async function persistRemoteMessage(input: {
   });
 }
 
+type RemoteMessageLike = {
+  notification?: { title?: string | null; body?: string | null } | null;
+  data?: Record<string, unknown> | null;
+};
+
+/** Title/body from the notification block, or from data for data-only messages. */
+function remoteMessageText(message: RemoteMessageLike): { title: string; body: string } {
+  const data = message.data ?? {};
+  const title =
+    message.notification?.title ?? (typeof data.title === 'string' ? data.title : null) ?? 'Wyre alert';
+  const body =
+    message.notification?.body ?? (typeof data.body === 'string' ? data.body : null) ?? '';
+  return { title, body };
+}
+
+/**
+ * Background / killed-app handler (registered in index.js). RNFB calls it for every
+ * high-priority push, including ones with a `notification` block.
+ *
+ * - `notification` block: Android has already shown it on the channel the backend
+ *   named (`critical_alerts` for critical, which plays the urgent tone). Critical
+ *   ones are then upgraded to the native alarm, which repeats and rings through
+ *   silent / Do Not Disturb, and Android's copy is removed.
+ * - Data-only: shown here on the priority's channel.
+ */
+export async function handleBackgroundRemoteMessage(message: RemoteMessageLike): Promise<void> {
+  const data = (message.data ?? {}) as Record<string, unknown>;
+  const { title, body } = remoteMessageText(message);
+  await persistRemoteMessage({ title, body, data });
+
+  if (Platform.OS !== 'android') return;
+  const priority = resolvePushPriority(data);
+  const shownBySystem = message.notification != null;
+  if (shownBySystem && priority !== 'urgent') return;
+  if (!(await getNotificationsEnabled())) return;
+
+  await displayPriorityNotification({
+    title,
+    body,
+    data: { ...data, __inboxSaved: '1' },
+    priority,
+    replaceSystemCopy: shownBySystem,
+  });
+}
+
 export function attachPushListeners(handlers?: {
   onNotificationOpened?: (data: Record<string, string> | undefined) => void;
 }): Unsubscribe {
@@ -261,21 +299,18 @@ export function attachPushListeners(handlers?: {
 
   unsubscribers.push(
     api.onMessage(instance, async (remoteMessage) => {
-      const title = remoteMessage.notification?.title ?? 'Wyre';
-      const body = remoteMessage.notification?.body ?? '';
       const data = (remoteMessage.data ?? {}) as Record<string, unknown>;
+      const { title, body } = remoteMessageText(remoteMessage);
 
       await persistRemoteMessage({ title, body, data });
 
+      // Foreground: we display it ourselves on the priority's channel/tone.
       try {
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title,
-            body,
-            data: { ...data, __inboxSaved: '1' },
-            sound: true,
-          },
-          trigger: null,
+        await displayPriorityNotification({
+          title,
+          body,
+          data: { ...data, __inboxSaved: '1' },
+          priority: resolvePushPriority(data),
         });
       } catch (error) {
         if (__DEV__) {

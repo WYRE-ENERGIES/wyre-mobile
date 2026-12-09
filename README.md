@@ -237,14 +237,16 @@ Version numbers are managed by EAS (`cli.appVersionSource: "remote"`).
 
 ### One-time setup
 
-Install the EAS CLI globally (it is not a project dependency):
+`npm run build:apk` runs the EAS CLI through `npx`, so you don't need to install it. For running `eas` commands directly, install it globally (it is not a project dependency). With nvm, the global install belongs to one Node version, so re-run it after switching versions:
 
 ```bash
 npm install -g eas-cli
 ```
 
+Log in once:
+
 ```bash
-eas login
+npx eas-cli@latest login
 ```
 
 The project is already linked (`extra.eas.projectId` in `app.json`, owner `ejehameh`). You only need `eas init` if you are setting up a fresh EAS project:
@@ -303,6 +305,7 @@ Note: local release builds are signed with the debug keystore from the generated
 - `google-services.json` is included in both EAS and local builds.
 - On Android 13+ the app asks for the `POST_NOTIFICATIONS` permission (the permission comes from `expo-notifications`; the prompt is shown when push is registered after login).
 - The `wyre-alerts` channel is created before the FCM token is fetched, and `firebase.json` makes it FCM's default channel for background notifications.
+- **Priority tones:** the backend sets `data.severity` (`critical` / `info`) on every push. Critical pushes arrive on the `critical_alerts` channel (urgent tone), and the app upgrades them to an alarm notification through a small native module (`modules/wyre-alarm-notification`), which rings through silent/Do Not Disturb and repeats until seen. Info pushes use `wyre-alerts` (default sound). See [docs/PUSH_PRIORITY_TONES.md](docs/PUSH_PRIORITY_TONES.md). To try them, go to Settings → **Test alert sounds** (Android).
 
 ---
 

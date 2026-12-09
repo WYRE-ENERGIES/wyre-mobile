@@ -14,6 +14,7 @@ import {
   validatePasswordConfirm,
   validateStrongPassword,
 } from '@/lib/auth-validation';
+import { scheduleToneTestNotification, type PushPriority } from '@/lib/notification-channels';
 import {
   loadNotificationPreference,
   openSystemNotificationSettings,
@@ -71,6 +72,34 @@ export default function SettingsScreen() {
         ],
       );
     }
+  };
+
+  const onTestTone = async (priority: PushPriority) => {
+    const result = await scheduleToneTestNotification(priority);
+    if (result.permissionDenied) {
+      Alert.alert(
+        'Notifications disabled',
+        'Allow notifications in device Settings to hear alert sounds.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: openSystemNotificationSettings },
+        ],
+      );
+    }
+  };
+
+  const onTestSounds = () => {
+    // Android dialogs show at most three buttons; tapping outside cancels.
+    Alert.alert(
+      'Test alert sounds',
+      'A test alert arrives in 5 seconds. Lock the phone or leave the app to hear it as a real alert would sound.',
+      [
+        { text: 'Normal', onPress: () => onTestTone('normal') },
+        { text: 'Attention', onPress: () => onTestTone('attention') },
+        { text: 'Urgent', onPress: () => onTestTone('urgent') },
+      ],
+      { cancelable: true },
+    );
   };
 
   const onChangePassword = async () => {
@@ -179,6 +208,18 @@ export default function SettingsScreen() {
             />
           </>
         ) : null}
+        {/* Priority tones use Android notification channels (lib/notification-channels.ts). */}
+        {Platform.OS === 'android' ? (
+          <>
+            <Divider />
+            <LinkRow
+              icon="speaker.wave.2.fill"
+              title="Test alert sounds"
+              body="Hear the urgent, attention, and normal tones"
+              onPress={onTestSounds}
+            />
+          </>
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title="Security">
@@ -263,6 +304,7 @@ type IconName =
   | 'bell.fill'
   | 'scope'
   | 'slider.horizontal.3'
+  | 'speaker.wave.2.fill'
   | 'lock.fill';
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {

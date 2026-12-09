@@ -59,7 +59,11 @@
         {
           "icon": "./assets/images/notification-icon.png",
           "color": "#5C12A7",
-          "enableBackgroundRemoteNotifications": true
+          "enableBackgroundRemoteNotifications": true,
+          "sounds": [
+            "./assets/sounds/wyre_urgent.wav",
+            "./assets/sounds/wyre_attention.wav"
+          ]
         }
       ],
       "@react-native-community/datetimepicker",
