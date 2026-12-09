@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AuthButton } from '@/components/auth/auth-button';
 import { AuthTextField } from '@/components/auth/auth-text-field';
@@ -14,6 +14,7 @@ import {
   validatePasswordConfirm,
   validateStrongPassword,
 } from '@/lib/auth-validation';
+import { scheduleToneTestNotification, type PushPriority } from '@/lib/notification-channels';
 import {
   loadNotificationPreference,
   openSystemNotificationSettings,
@@ -71,6 +72,34 @@ export default function SettingsScreen() {
         ],
       );
     }
+  };
+
+  const onTestTone = async (priority: PushPriority) => {
+    const result = await scheduleToneTestNotification(priority);
+    if (result.permissionDenied) {
+      Alert.alert(
+        'Notifications disabled',
+        'Allow notifications in device Settings to hear alert sounds.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: openSystemNotificationSettings },
+        ],
+      );
+    }
+  };
+
+  const onTestSounds = () => {
+    // Android dialogs show at most three buttons; tapping outside cancels.
+    Alert.alert(
+      'Test alert sounds',
+      'A test alert arrives in 5 seconds. Lock the phone or leave the app to hear it as a real alert would sound.',
+      [
+        { text: 'Normal', onPress: () => onTestTone('normal') },
+        { text: 'Attention', onPress: () => onTestTone('attention') },
+        { text: 'Urgent', onPress: () => onTestTone('urgent') },
+      ],
+      { cancelable: true },
+    );
   };
 
   const onChangePassword = async () => {
@@ -145,15 +174,20 @@ export default function SettingsScreen() {
           value={isDark}
           onValueChange={(next) => setScheme(next ? 'dark' : 'light')}
         />
-        <Divider />
-        <ToggleRow
-          icon="bell.fill"
-          title="Push notifications"
-          body="Energy alerts and system updates"
-          value={notificationsEnabled}
-          disabled={notificationsLoading}
-          onValueChange={onToggleNotifications}
-        />
+        {/* Push is native-only for now (web push: docs/PWA_PUSH_PLAN.md). */}
+        {Platform.OS !== 'web' ? (
+          <>
+            <Divider />
+            <ToggleRow
+              icon="bell.fill"
+              title="Push notifications"
+              body="Energy alerts and system updates"
+              value={notificationsEnabled}
+              disabled={notificationsLoading}
+              onValueChange={onToggleNotifications}
+            />
+          </>
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title="Energy & alerts">
@@ -163,13 +197,29 @@ export default function SettingsScreen() {
           body="Battery, capacity, and delivery rules"
           onPress={() => router.push('/(tabs)/target')}
         />
-        <Divider />
-        <LinkRow
-          icon="slider.horizontal.3"
-          title="Device notification settings"
-          body="Sound, banners, and permissions"
-          onPress={openSystemNotificationSettings}
-        />
+        {Platform.OS !== 'web' ? (
+          <>
+            <Divider />
+            <LinkRow
+              icon="slider.horizontal.3"
+              title="Device notification settings"
+              body="Sound, banners, and permissions"
+              onPress={openSystemNotificationSettings}
+            />
+          </>
+        ) : null}
+        {/* Priority tones use Android notification channels (lib/notification-channels.ts). */}
+        {Platform.OS === 'android' ? (
+          <>
+            <Divider />
+            <LinkRow
+              icon="speaker.wave.2.fill"
+              title="Test alert sounds"
+              body="Hear the urgent, attention, and normal tones"
+              onPress={onTestSounds}
+            />
+          </>
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title="Security">
@@ -254,6 +304,7 @@ type IconName =
   | 'bell.fill'
   | 'scope'
   | 'slider.horizontal.3'
+  | 'speaker.wave.2.fill'
   | 'lock.fill';
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {

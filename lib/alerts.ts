@@ -101,6 +101,25 @@ export function inferAlertSeverity(
   return 'info';
 }
 
+/**
+ * Severity for display. The backend's `severity` ("critical" / "info") decides
+ * whether an alert is critical; within "info" the app's own rules still pick
+ * warning / success / info colours. Without a server value (older backend), the
+ * app's rules decide everything.
+ */
+export function resolveAlertSeverity(
+  serverSeverity: unknown,
+  type?: string,
+  category?: string,
+  payload?: Record<string, unknown> | null,
+): AlertSeverity {
+  const server = typeof serverSeverity === 'string' ? serverSeverity.trim().toLowerCase() : '';
+  if (server === 'critical') return 'critical';
+  const inferred = inferAlertSeverity(type, category, payload);
+  if (server && inferred === 'critical') return 'warning';
+  return inferred;
+}
+
 export function mapApiNotificationToAlert(item: {
   id: number;
   type: string;
@@ -110,6 +129,7 @@ export function mapApiNotificationToAlert(item: {
   action: string | null;
   destination: string | null;
   payload: Record<string, unknown> | null;
+  severity?: string | null;
   branch_id: number | null;
   branch_name: string | null;
   is_read: boolean;
@@ -123,7 +143,7 @@ export function mapApiNotificationToAlert(item: {
     body: item.body,
     branchName: item.branch_name?.trim() || 'Wyre EMS',
     category: parseAlertCategory(item.category),
-    severity: inferAlertSeverity(item.type, item.category, item.payload),
+    severity: resolveAlertSeverity(item.severity, item.type, item.category, item.payload),
     createdAt: item.created_at,
     read: item.is_read,
     type: item.type,

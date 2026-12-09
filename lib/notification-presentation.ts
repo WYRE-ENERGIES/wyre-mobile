@@ -1,5 +1,5 @@
 import {
-  inferAlertSeverity,
+  resolveAlertSeverity,
   parseAlertCategory,
   type AlertCategory,
   type AlertSeverity,
@@ -315,7 +315,7 @@ export function presentNotification(item: ApiNotification): NotificationViewMode
   const payload = asRecord(item.payload);
   const category = parseAlertCategory(item.category);
   const branchName = item.branch_name?.trim() || 'Wyre EMS';
-  const severity = inferAlertSeverity(item.type, item.category, payload);
+  const severity = resolveAlertSeverity(item.severity, item.type, item.category, payload);
   const typeLabel = TYPE_LABELS[item.type] ?? item.title;
 
   return {
